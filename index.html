@@ -211,61 +211,6 @@
 
   @keyframes fadeIn{ to{ opacity:1; } }
 
-  /* ---------- connector + description ---------- */
-
-  .connector{
-    position:absolute;
-    top: 0;
-    left:0;
-    pointer-events:none;
-  }
-
-  .connector .dot{
-    position:absolute;
-    width:7px;
-    height:7px;
-    border-radius:50%;
-    background:var(--ink);
-    transform:translate(-50%, -50%);
-    opacity:0;
-    transition:opacity .18s ease;
-  }
-
-  .connector .stem{
-    position:absolute;
-    width:1px;
-    background:var(--ink);
-    top:0;
-    height:0;
-    transform:translateX(-50%);
-    transition:height .38s var(--ease-drop);
-  }
-
-  .connector.show .dot{ opacity:1; }
-
-  .description-box{
-    position:absolute;
-    top:0;
-    left:0;
-    max-width:360px;
-    font-size:16px;
-    line-height:1.6;
-    color:var(--ink-soft);
-    min-height:1.6em;
-  }
-
-  .description-box .caret{
-    display:inline-block;
-    width:1px;
-    height:1em;
-    background:var(--ink);
-    margin-left:2px;
-    vertical-align:-2px;
-    animation: blink 1s step-start infinite;
-  }
-
-  @keyframes blink{ 50%{ opacity:0; } }
-
   /* ---------- modal ---------- */
 
   .modal-overlay{
@@ -417,7 +362,7 @@
   }
 
   @media (prefers-reduced-motion: reduce){
-    .hero > *, .tiles, .shelf-line, .tile, .connector .stem, .modal, .modal-overlay{
+    .hero > *, .tiles, .shelf-line, .tile, .modal, .modal-overlay{
       animation:none !important;
       transition:none !important;
       opacity:1 !important;
@@ -440,11 +385,6 @@
   <div class="shelf-wrap" id="shelfWrap">
     <div class="tiles" id="tiles"></div>
     <div class="shelf-line"></div>
-    <div class="connector" id="connector">
-      <span class="dot" id="dot"></span>
-      <span class="stem" id="stem"></span>
-    </div>
-    <div class="description-box" id="descBox"></div>
   </div>
 
   <div class="modal-overlay" id="modalOverlay">
@@ -456,9 +396,6 @@
       </label>
       <label>URL
         <input type="text" id="inputUrl" placeholder="https://example.com">
-      </label>
-      <label>Description
-        <input type="text" id="inputDesc" placeholder="A short line about this place">
       </label>
       <label>Icon (SVG or PNG)</label>
       <label class="file-upload">
@@ -501,11 +438,26 @@
 
   // ---------- storage ----------
 
+  const DEFAULT_SITES = [
+    { name:'YouTube',  url:'https://www.youtube.com',  icon:'icons/Youtube.png' },
+    { name:'Reddit',   url:'https://www.reddit.com',   icon:'icons/reddit.png' },
+    { name:'Claude',   url:'https://claude.ai',        icon:'icons/claude.png' },
+    { name:'ChatGPT',  url:'https://chatgpt.com',      icon:'icons/chatgpt.png' },
+    { name:'Pinterest',url:'https://www.pinterest.com',icon:'icons/pinterest.png' },
+    { name:'Google Drive', url:'https://drive.google.com', icon:'icons/drive.png' },
+    { name:'Gmail',    url:'https://mail.google.com',  icon:'icons/gmail.png' },
+    { name:'Nexus Mods', url:'https://www.nexusmods.com', icon:'icons/nexus%20mods.png' }
+  ];
+
   function loadSites(){
     try{
       const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : [];
+      if (raw){
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
     }catch(e){ return []; }
+    return DEFAULT_SITES.map(site => ({ ...site, rot: randomRot() }));
   }
 
   function saveSites(sites){
@@ -524,84 +476,6 @@
   // ---------- rendering ----------
 
   const tilesEl = document.getElementById('tiles');
-  const shelfWrap = document.getElementById('shelfWrap');
-  const connectorEl = document.getElementById('connector');
-  const dotEl = document.getElementById('dot');
-  const stemEl = document.getElementById('stem');
-  const descBox = document.getElementById('descBox');
-
-  let typeTimer = null;
-  let hideTimer = null;
-  let showTimer = null; // New timer to track the initial hover delay
-
-  function clearAllTimers() {
-    if (typeTimer) { clearInterval(typeTimer); typeTimer = null; }
-    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
-    if (showTimer) { clearTimeout(showTimer); showTimer = null; }
-  }
-
-  function clearConnector(){
-    connectorEl.classList.remove('show');
-    stemEl.style.height = '0px';
-    descBox.textContent = '';
-    clearAllTimers();
-  }
-
-  function showDescriptionFor(tileEl, text){
-    clearAllTimers(); // Clear any existing timers before starting
-
-    const wrapRect = shelfWrap.getBoundingClientRect();
-    const tileRect = tileEl.getBoundingClientRect();
-    const x = tileRect.left + tileRect.width / 2 - wrapRect.left;
-    const lineY = tileRect.bottom - wrapRect.top;
-
-    dotEl.style.left = x + 'px';
-    dotEl.style.top = (lineY + 16) + 'px';
-    stemEl.style.left = x + 'px';
-    stemEl.style.top = (lineY + 16) + 'px';
-
-    const dropHeight = 46;
-
-    // Start a new timer, track it
-    showTimer = setTimeout(() => {
-      // Check if mouse is still hovering over this specific tile
-      if (tileEl.matches(':hover')) {
-        connectorEl.classList.add('show');
-        stemEl.style.height = '0px';
-        void stemEl.offsetWidth;
-        stemEl.style.height = dropHeight + 'px';
-
-        const boxLeft = Math.max(0, x - 90);
-        descBox.style.left = boxLeft + 'px';
-        descBox.style.top = (lineY + 16 + dropHeight + 6) + 'px';
-        descBox.textContent = '';
-
-        let i = 0;
-        const caret = document.createElement('span');
-        caret.className = 'caret';
-        
-        typeTimer = setInterval(() => {
-          i++;
-          descBox.textContent = text.slice(0, i);
-          descBox.appendChild(caret);
-          if (i >= text.length) {
-            clearInterval(typeTimer);
-            typeTimer = null;
-          }
-        }, 16);
-      }
-    }, 380);
-  }
-
-  function hideDescription(){
-    clearAllTimers(); // Clear everything
-    
-    hideTimer = setTimeout(() => {
-      connectorEl.classList.remove('show');
-      stemEl.style.height = '0px';
-      descBox.textContent = '';
-    }, 60);
-  }
 
   function makeTile(site, index){
     const tile = document.createElement('div');
@@ -644,12 +518,10 @@
 
     tile.addEventListener('mouseenter', () => {
       tile.style.transform = `rotate(${site.rot * 0.35}deg) translateY(-4px)`;
-      showDescriptionFor(tile, site.description || site.url || '');
     });
 
     tile.addEventListener('mouseleave', () => {
       tile.style.transform = `rotate(${site.rot}deg)`;
-      hideDescription();
     });
 
     tile.addEventListener('click', () => {
@@ -694,7 +566,6 @@
   const overlay = document.getElementById('modalOverlay');
   const inputName = document.getElementById('inputName');
   const inputUrl = document.getElementById('inputUrl');
-  const inputDesc = document.getElementById('inputDesc');
   const inputIcon = document.getElementById('inputIcon');
   const iconPreview = document.getElementById('iconPreview');
   const addBtn = document.getElementById('addBtn');
@@ -710,7 +581,6 @@
       const site = sites[editingIndex];
       inputName.value = site.name;
       inputUrl.value = site.url;
-      inputDesc.value = site.description || '';
       pendingIconData = site.icon || null;
       iconPreview.innerHTML = '';
       if(pendingIconData) {
@@ -721,7 +591,6 @@
     } else {
       inputName.value = '';
       inputUrl.value = '';
-      inputDesc.value = '';
       pendingIconData = null;
       iconPreview.innerHTML = '';
     }
@@ -757,7 +626,6 @@
   addBtn.addEventListener('click', () => {
     const name = inputName.value.trim();
     const url = inputUrl.value.trim();
-    const description = inputDesc.value.trim();
 
     if (!name || !url){
       inputName.style.borderColor = name ? 'var(--ink)' : '#c0392b';
@@ -770,14 +638,12 @@
           ...sites[editingIndex],
           name,
           url,
-          description,
           icon: pendingIconData
         };
     } else {
         sites.push({
           name,
           url,
-          description,
           icon: pendingIconData,
           rot: randomRot()
         });
